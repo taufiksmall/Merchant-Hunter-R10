@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Merchant Hunter — Monitoring Top 25 Merchant per Area</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+:root{
+  --bg:#0d0e12; --panel:#12141b; --panel2:#171922; --line:#262a36; --line2:#2b2f3c;
+  --text:#e9ebf0; --muted:#9498a4; --accent:#58a9ff;
+  --c-terakuisisi:#58a9ff; --c-none:#8b8f9a; --c-deal:#ffd633; --c-menolak:#ff6f6f;
+}
+*{box-sizing:border-box;}
+body,html{margin:0;padding:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);}
+.container{display:flex;flex-direction:row;height:100vh;width:100%;}
+.sidebar{width:370px;background:var(--panel);display:flex;flex-direction:column;border-right:1px solid var(--line);z-index:10;}
+.map-area{flex-grow:1;position:relative;}
+#map{width:100%;height:100%;z-index:1;background:#0d0e12;}
+.sidebar-header{padding:14px 16px;background:linear-gradient(135deg,#12305a,#0f4c81);}
+.sidebar-header h2{margin:0;font-size:17px;color:#fff;}
+.sidebar-header .sub{font-size:12px;color:#cdd8e8;margin-top:2px;}
+.search-box,.filter-row select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--line2);background:#0f1117;color:var(--text);font-size:13px;margin-top:8px;}
+.filter-row{display:flex;gap:8px;}
+.filter-row select{flex:1;}
+.stats-bar{display:flex;gap:6px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);}
+.stat-pill{flex:1;text-align:center;border-radius:8px;padding:6px 4px;background:#0f1117;border:1px solid var(--line);}
+.stat-pill .n{font-size:18px;font-weight:700;line-height:1;}
+.stat-pill .l{font-size:10px;text-transform:uppercase;letter-spacing:.3px;color:var(--muted);}
+.merchant-list{flex-grow:1;overflow-y:auto;padding:10px;}
+.list-empty{text-align:center;color:var(--muted);padding:30px 12px;font-size:13px;line-height:1.5;}
+.merchant-card{background:var(--panel2);padding:12px 13px;margin-bottom:9px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--c-none);cursor:pointer;transition:all .16s;}
+.merchant-card:hover{border-color:var(--accent);transform:translateY(-2px);}
+.merchant-card.is-terakuisisi{border-left-color:var(--c-terakuisisi);}
+.merchant-card.is-deal{border-left-color:var(--c-deal);}
+.merchant-card.is-menolak{border-left-color:var(--c-menolak);}
+.merchant-rank{display:inline-block;min-width:20px;text-align:center;font-size:11px;font-weight:700;color:#0d0e12;background:var(--accent);border-radius:5px;padding:1px 5px;margin-right:6px;}
+.merchant-title{font-size:15px;font-weight:700;margin-bottom:3px;}
+.merchant-rating{font-size:12.5px;color:#ffb84d;font-weight:600;margin-bottom:3px;}
+.merchant-address{font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.badge-container{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+.badge{font-size:11px;padding:3px 8px;border-radius:12px;font-weight:600;}
+.badge-lob{background:#1b2740;color:#8fb6ef;}
+.badge-area{background:#20242f;color:#c9ccd4;}
+.badge-status{color:#0d0e12;font-weight:700;}
+.st-TERAKUISISI{background:var(--c-terakuisisi);}
+.st-NONE{background:var(--c-none);color:#fff;}
+.st-DEAL{background:var(--c-deal);}
+.st-MENOLAK{background:var(--c-menolak);color:#fff;}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:2000;justify-content:center;align-items:center;padding:15px;}
+.modal-box{background:var(--panel2);padding:22px;width:100%;max-width:420px;border-radius:14px;border:1px solid var(--line2);box-shadow:0 20px 60px rgba(0,0,0,.6);}
+.modal-box h3{margin:0 0 14px;color:var(--accent);}
+.form-group{margin-bottom:12px;}
+.form-group label{display:block;margin-bottom:5px;font-size:12.5px;font-weight:600;color:#c9ccd4;}
+.form-group input,.form-group select,.form-group textarea{width:100%;padding:10px;border:1px solid var(--line2);border-radius:8px;background:#0f1117;color:var(--text);font-family:inherit;font-size:14px;}
+.form-group input[readonly]{background:#0b0c10;color:var(--muted);}
+.hint{font-size:11px;color:var(--muted);margin-top:4px;}
+.action-btns{text-align:right;margin-top:18px;}
+.btn{padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:700;font-size:14px;}
+.btn-cancel{background:#20242f;color:var(--text);margin-right:8px;}
+.btn-submit{background:#1f6feb;color:#fff;}
+.btn-submit:disabled{opacity:.6;cursor:not-allowed;}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#20242f;color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;z-index:3000;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%;text-align:center;border:1px solid var(--line2);}
+#toast.show{opacity:1;}
+#toast.err{background:#3a1d1d;border-color:#5a2a2a;}
+#toast.ok{background:#16301d;border-color:#245a35;}
+.loader-overlay{position:absolute;inset:0;background:rgba(13,14,18,.85);display:flex;align-items:center;justify-content:center;z-index:500;font-size:14px;color:var(--accent);}
+.spin{width:18px;height:18px;border:3px solid #333a4a;border-top-color:var(--accent);border-radius:50%;display:inline-block;margin-right:8px;animation:rot .8s linear infinite;vertical-align:middle;}
+@keyframes rot{to{transform:rotate(360deg);}}
+.pin-wrap svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#171922;color:var(--text);}
+.leaflet-popup-content a{color:var(--accent);}
+@media (max-width:768px){
+  .container{flex-direction:column-reverse;}
+  .sidebar{width:100%;height:55vh;border-right:none;border-top:2px solid var(--line);}
+  .map-area{width:100%;height:45vh;}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <h2>Merchant Hunter</h2>
+      <div class="sub">Monitoring Akuisisi Top 25 Merchant per Area</div>
+      <input type="text" class="search-box" id="searchBox" placeholder="Cari nama merchant / alamat...">
+      <div class="filter-row">
+        <select id="filterArea"><option value="all">Semua Area</option></select>
+        <select id="filterStatus">
+          <option value="all">Semua Status</option>
+          <option value="TERAKUISISI">Terakuisisi</option>
+          <option value="DEAL">Deal (On Progress)</option>
+          <option value="MENOLAK">Menolak</option>
+          <option value="NONE">Belum (None)</option>
+        </select>
+      </div>
+    </div>
+    <div class="stats-bar">
+      <div class="stat-pill"><div class="n" id="stTotal">0</div><div class="l">Total</div></div>
+      <div class="stat-pill"><div class="n" style="color:var(--c-terakuisisi)" id="stAkui">0</div><div class="l">Terakuisisi</div></div>
+      <div class="stat-pill"><div class="n" style="color:var(--c-none)" id="stNone">0</div><div class="l">Belum</div></div>
+    </div>
+    <div class="merchant-list" id="merchantList"><div class="list-empty"><span class="spin"></span>Memuat data...</div></div>
+  </div>
+  <div class="map-area">
+    <div id="map"></div>
+    <div class="loader-overlay" id="mapLoader"><span class="spin"></span>Memuat peta...</div>
+    <div class="modal-overlay" id="laporanModal">
+      <div class="modal-box">
+        <h3>Update Progres Akuisisi</h3>
+        <form id="formLaporan" onsubmit="return false;">
+          <div class="form-group"><label>Nama Merchant</label><input type="text" id="inputMerchantName" readonly></div>
+          <div class="form-group"><label>Status Akuisisi</label>
+            <select id="inputStatus">
+              <option value="DEAL (ON PROGRESS COLLECT DOKUMEN)">DEAL (ON PROGRESS COLLECT DOKUMEN)</option>
+              <option value="TERAKUISISI">TERAKUISISI</option>
+              <option value="MENOLAK">MENOLAK</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Catatan Sales</label>
+            <textarea id="inputCatatan" rows="3" placeholder="Masukkan laporan singkat (Bahasa Indonesia)..."></textarea>
+            <div class="hint">Otomatis diterjemahkan ke Bahasa Inggris saat disimpan.</div>
+          </div>
+          <div class="form-group"><label>Nama Pelapor</label><input type="text" id="inputSales" placeholder="Nama lengkap pelapor"></div>
+          <div class="form-group"><label>NIP</label><input type="text" id="inputNIP" inputmode="numeric" placeholder="Nomor Induk Pegawai"></div>
+          <div class="form-group"><label>Kode Cabang (Hasil Kunjungan)</label>
+            <select id="inputKodeCabang"><option value="">- Pilih Cabang -</option></select>
+          </div>
+          <div class="action-btns">
+            <button type="button" class="btn btn-cancel" onclick="closeModal()">Batal</button>
+            <button type="button" class="btn btn-submit" id="btnSubmit" onclick="submitData()">Simpan Data</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ====== KONFIGURASI: tempel URL Web App Apps Script di sini ====== */
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxw1k1vA8UZayiZrycMc1cd7HTPqnnu5sprSqqZjXtRY0rITU61gpPgbSn853_7yfnV/exec';
+
+const CABANG_BY_AREA = {"Area Manado": [{"k": "15000", "n": "KC Manado Dotulolong Lasut"}, {"k": "15001", "n": "KCP Manado Toar"}, {"k": "15002", "n": "KC Kotamobagu"}, {"k": "15003", "n": "KC Bitung"}, {"k": "15004", "n": "KC Gorontalo"}, {"k": "15005", "n": "KC Tahuna"}, {"k": "15006", "n": "KCP Manado Sam Ratulangi"}, {"k": "15007", "n": "KCP Manado Sudirman"}, {"k": "15008", "n": "KCP Limboto"}, {"k": "15010", "n": "KCP Manado Boulevard"}, {"k": "15011", "n": "KCP Marisa"}, {"k": "15012", "n": "KCP Tomohon"}, {"k": "15015", "n": "KCP Amurang"}, {"k": "15017", "n": "KCP Manado Bahu"}, {"k": "15018", "n": "KCP Manado Pasar Calaca"}, {"k": "15019", "n": "KCP Girian"}, {"k": "15020", "n": "KCP Manado Paal Dua"}, {"k": "15021", "n": "KCP Airmadidi"}, {"k": "15022", "n": "KCP Manado Town Square 3"}, {"k": "15075", "n": "KCP Manado Airmadidi"}, {"k": "15076", "n": "KCP Manado Ratahan"}, {"k": "15078", "n": "KCP Gorontalo Kwandang"}, {"k": "15079", "n": "KCP Paguyaman"}, {"k": "15081", "n": "KCP Manado Paniki"}, {"k": "15082", "n": "KCP Manado Langowan"}, {"k": "15083", "n": "KCP Gorontalo Agus Salim"}, {"k": "15085", "n": "KCP Tilamuta"}, {"k": "15086", "n": "KCP Tondano"}, {"k": "15088", "n": "KCP Gorontalo Isimu"}, {"k": "15089", "n": "KCP Manado Ringroad"}, {"k": "15090", "n": "KCP Bone Bolango Kabila"}, {"k": "15091", "n": "KCP Siau"}, {"k": "15096", "n": "KCP Boalemo Wonosari"}, {"k": "15097", "n": "KCP Lolak"}], "Area Palu": [{"k": "15100", "n": "KC Palu Sam Ratulangi"}, {"k": "15101", "n": "KCP Palu Imam Bonjol"}, {"k": "15102", "n": "KCP Palu Hasanuddin"}, {"k": "15103", "n": "KCP Donggala"}, {"k": "15104", "n": "KC Luwuk"}, {"k": "15105", "n": "KCP Poso"}, {"k": "15106", "n": "KC Toli Toli"}, {"k": "15107", "n": "KCP Parigi"}, {"k": "15109", "n": "KCP Ampana"}, {"k": "15110", "n": "KCP Palu Basuki Rahmat"}, {"k": "15111", "n": "KCP Morowali Bahodopi"}, {"k": "15112", "n": "KCP Tawaeli"}, {"k": "15175", "n": "KCP Pasangkayu"}, {"k": "15177", "n": "KCP Toili"}, {"k": "15178", "n": "KCP Palu Moh Yamin"}, {"k": "15179", "n": "KCP Palu Dewi Sartika"}, {"k": "15180", "n": "KCP Tentena"}, {"k": "15181", "n": "KCP Kotaraya"}, {"k": "15182", "n": "KCP Buol"}, {"k": "15184", "n": "KCP Parigi Tolai"}, {"k": "15185", "n": "KCP Banggai Bunta"}, {"k": "15186", "n": "KCP Banggai Laut"}, {"k": "15187", "n": "KCP Morowali Beteleme"}, {"k": "15188", "n": "KCP Toli Toli Soni"}, {"k": "15189", "n": "KCP Morowali Bungku"}, {"k": "15190", "n": "KCP Banggai Kepulauan"}, {"k": "15191", "n": "KCP Sigi"}], "Area Makassar": [{"k": "15200", "n": "KC Makassar Kartini"}, {"k": "15201", "n": "KCP Makassar Sulawesi"}, {"k": "15202", "n": "KCP Makassar Cokroaminoto"}, {"k": "15203", "n": "KCP Semen Tonasa"}, {"k": "15213", "n": "KCP Makassar Slamet Riyadi"}, {"k": "15216", "n": "KCP Makassar Daya"}, {"k": "15220", "n": "KCP Makassar Andalas"}, {"k": "15221", "n": "KCP Makassar Veteran"}, {"k": "15225", "n": "KCP Makassar R.S. Stella Maris"}, {"k": "15237", "n": "KCP Makassar Universitas Hasanuddin"}, {"k": "15238", "n": "KCP Makassar Pelabuhan Indonesia"}, {"k": "15242", "n": "KCP Makassar Pasar Sentral"}, {"k": "15243", "n": "KCP Makassar Sombaopu"}, {"k": "15244", "n": "KCP Pangkep Hasanuddin"}, {"k": "15245", "n": "KCP Makassar Pusat Grosir Daya"}, {"k": "15246", "n": "KCP Makassar Perintis Kemerdekaan"}, {"k": "15248", "n": "KCP Maros Sudirman"}, {"k": "15249", "n": "KCP Makassar Urip Sumoharjo"}, {"k": "15250", "n": "KCP Makassar Monginsidi"}, {"k": "15251", "n": "KCP Makassar CPI"}, {"k": "15252", "n": "KCP Makassar Latimojong"}, {"k": "15269", "n": "KCP Maros Camba"}, {"k": "15271", "n": "KCP Makassar Pannampu"}, {"k": "15291", "n": "KCP Makassar BTP"}, {"k": "15293", "n": "KCP Makassar Paccerakkang"}, {"k": "15297", "n": "KCP Makassar Sudiang"}, {"k": "17400", "n": "KC Makassar Sam Ratulangi"}, {"k": "17401", "n": "KCP Makassar Panakkukang"}, {"k": "17402", "n": "KCP Makassar Hertasning"}, {"k": "17403", "n": "KCP Sungguminasa"}, {"k": "17404", "n": "KCP Makassar Cendrawasih"}, {"k": "17406", "n": "KCP Makassar Toddopuli"}, {"k": "17407", "n": "KCP Bulukumba"}, {"k": "17408", "n": "KCP Makassar Pettarani"}, {"k": "17409", "n": "KCP Makassar Veteran Selatan"}, {"k": "17410", "n": "KCP Bantaeng Pahlawan"}, {"k": "17411", "n": "KCP Jeneponto"}, {"k": "17451", "n": "KCP Selayar"}, {"k": "17452", "n": "KCP Gowa Malino"}, {"k": "17453", "n": "KCP Bantaeng Tanetea"}, {"k": "17454", "n": "KCP Takalar"}, {"k": "17455", "n": "KCP Limbung"}, {"k": "17456", "n": "KCP Hartaco"}, {"k": "17457", "n": "KCP Antang"}, {"k": "17458", "n": "KCP Gowa Pallangga"}, {"k": "17459", "n": "KCP Gowa Balang - Balang"}, {"k": "17462", "n": "KCP Bulukumba Tanete"}, {"k": "17463", "n": "KCP Barombong"}], "Area Kendari": [{"k": "16200", "n": "KC Kendari Mesjid Agung"}, {"k": "16201", "n": "KCP Kendari Beach"}, {"k": "16202", "n": "KCP Bau Bau"}, {"k": "16203", "n": "KC Pomalaa"}, {"k": "16204", "n": "KCP Kolaka"}, {"k": "16205", "n": "KCP Wua Wua"}, {"k": "16206", "n": "KCP Kolaka Utara"}, {"k": "16207", "n": "KCP Kendari Bundaran Anduonohu"}, {"k": "16208", "n": "KCP Kendari Lepo-Lepo"}, {"k": "16210", "n": "KCP Morosi"}, {"k": "16275", "n": "KCP Kendari Andunouhu"}, {"k": "16276", "n": "KCP Tinanggea"}, {"k": "16277", "n": "KCP Pasarwajo"}, {"k": "16278", "n": "KCP Molawe"}, {"k": "16279", "n": "KCP Raha"}, {"k": "16280", "n": "KCP Bombana"}, {"k": "16281", "n": "KCP Unaaha"}, {"k": "16282", "n": "KCP Buton Lombe"}, {"k": "16283", "n": "KCP Baubau Wolio"}, {"k": "16284", "n": "KCP Rate Rate"}, {"k": "16285", "n": "KCP Lapai (dh Lapaik)"}], "Area Pare Pare": [{"k": "17000", "n": "KC Pare Pare"}, {"k": "17001", "n": "KCP Pinrang"}, {"k": "17002", "n": "KCP Polewali Mandar"}, {"k": "17003", "n": "KCP Pare-Pare Pattompo"}, {"k": "17004", "n": "KCP Mamuju"}, {"k": "17005", "n": "KC Watampone"}, {"k": "17006", "n": "KCP Sengkang"}, {"k": "17007", "n": "KC Palopo"}, {"k": "17008", "n": "KCP Rantepao"}, {"k": "17009", "n": "KC Soroako"}, {"k": "17010", "n": "KCP Sidrap Sudirman"}, {"k": "17011", "n": "KCP Sinjai Pasar Sentral"}, {"k": "17015", "n": "KCP Kahu"}, {"k": "17016", "n": "KCP Majene"}, {"k": "17075", "n": "KCP Topoyo"}, {"k": "17076", "n": "KCP Sidrap"}, {"k": "17077", "n": "KCP Siwa"}, {"k": "17078", "n": "KCP Soppeng"}, {"k": "17079", "n": "KCP Belopa"}, {"k": "17080", "n": "KCP Masamba"}, {"k": "17082", "n": "KCP Barru"}, {"k": "17083", "n": "KCP Tomoni"}, {"k": "17084", "n": "KCP Malili"}, {"k": "17085", "n": "KCP Polewali Mandar Pekkabata"}, {"k": "17087", "n": "KCP Toraja Makale"}, {"k": "17088", "n": "KCP Enrekang Pasar Sudu"}, {"k": "17091", "n": "KCP Bone Bone"}], "Area Maluku": [{"k": "18600", "n": "KC Ambon Pantai Mardika"}, {"k": "18601", "n": "KC Ambon Pattimura"}, {"k": "18602", "n": "KC Ternate"}, {"k": "18603", "n": "KCP Ambon Paso"}, {"k": "18604", "n": "KCP Ambon Masohi"}, {"k": "18605", "n": "KCP Ambon Namlea"}, {"k": "18607", "n": "KCP Maluku Tenggara"}, {"k": "18608", "n": "KCP Ternate Pahlawan Revolusi"}, {"k": "18609", "n": "KCP Buli"}, {"k": "18610", "n": "KCP Tobelo"}, {"k": "18611", "n": "KCP Sofifi"}, {"k": "18612", "n": "KCP Ambon Universitas Pattimura"}, {"k": "18613", "n": "KCP Indonesia Weda Bay Industrial Park"}, {"k": "18651", "n": "KCP Bula"}, {"k": "18652", "n": "KCP Gemba"}, {"k": "18654", "n": "KCP Waeapo"}, {"k": "18655", "n": "KCP Wayame"}, {"k": "18656", "n": "KCP Saumlaki"}, {"k": "18657", "n": "KCP Ternate Bastiong"}, {"k": "18658", "n": "KCP Labuha"}, {"k": "18659", "n": "KCP Weda"}, {"k": "18660", "n": "KCP Jailolo"}, {"k": "18661", "n": "KCP Obi"}]};
+const AREAS = ["Area Manado", "Area Palu", "Area Makassar", "Area Kendari", "Area Pare Pare", "Area Maluku"];
+const STATUS_COLOR = {'TERAKUISISI':'#58a9ff','NONE':'#8b8f9a','DEAL':'#ffd633','MENOLAK':'#ff6f6f','':'#8b8f9a'};
+
+let MERCHANTS=[], markersById={}, map, markerLayer;
+
+function initMap(){
+  map=L.map('map',{zoomControl:true}).setView([-2.6,121.5],5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+  markerLayer=L.layerGroup().addTo(map);
+}
+function pinIcon(color){
+  const svg='<div class="pin-wrap"><svg width="26" height="38" viewBox="0 0 26 38" xmlns="http://www.w3.org/2000/svg"><path d="M13 0C5.8 0 0 5.8 0 13c0 9.2 13 25 13 25s13-15.8 13-25C26 5.8 20.2 0 13 0z" fill="'+color+'"/><circle cx="13" cy="13" r="5" fill="#fff"/></svg></div>';
+  return L.divIcon({html:svg,className:'',iconSize:[26,38],iconAnchor:[13,38],popupAnchor:[0,-34]});
+}
+function statusClass(st){const k=(st||'NONE').toUpperCase();if(k.startsWith('DEAL'))return'DEAL';if(k==='TERAKUISISI')return'TERAKUISISI';if(k==='MENOLAK')return'MENOLAK';return'NONE';}
+function statusColor(st){return STATUS_COLOR[statusClass(st)]||'#8b8f9a';}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtNum(n){return (Number(n)||0).toLocaleString('id-ID');}
+
+async function loadData(){
+  try{
+    if(!WEB_APP_URL){
+      document.getElementById('mapLoader').style.display='none';
+      document.getElementById('merchantList').innerHTML='<div class="list-empty">Backend belum dikonfigurasi.<br>Isi <b>WEB_APP_URL</b> di dalam kode dengan URL Web App Apps Script.</div>';
+      return;
+    }
+    const res=await fetch(WEB_APP_URL+'?action=read');
+    const json=await res.json();
+    if(json.status&&json.status!=='success')throw new Error(json.message||'Gagal');
+    MERCHANTS=json.data||[];
+    MERCHANTS.forEach((m,i)=>m._id=i);
+    buildAreaFilter();
+    render(true);
+    document.getElementById('mapLoader').style.display='none';
+  }catch(e){
+    console.error(e);
+    document.getElementById('mapLoader').style.display='none';
+    document.getElementById('merchantList').innerHTML='<div class="list-empty">Gagal memuat data. Cek koneksi / URL Web App.</div>';
+  }
+}
+function buildAreaFilter(){
+  const sel=document.getElementById('filterArea');
+  const areas=[...new Set(MERCHANTS.map(m=>m.area).filter(Boolean))];
+  (areas.length?areas:AREAS).forEach(a=>{const o=document.createElement('option');o.value=a;o.textContent=a;sel.appendChild(o);});
+}
+function render(fit){
+  const q=document.getElementById('searchBox').value.trim().toLowerCase();
+  const fArea=document.getElementById('filterArea').value;
+  const fStat=document.getElementById('filterStatus').value;
+  const filtered=MERCHANTS.filter(m=>{
+    if(fStat!=='all'&&statusClass(m.statusAkuisisi)!==fStat)return false;
+    if(fArea!=='all'&&m.area!==fArea)return false;
+    if(q&&!((m.nama+' '+(m.alamat||'')).toLowerCase().includes(q)))return false;
+    return true;
+  });
+  document.getElementById('stTotal').textContent=filtered.length;
+  document.getElementById('stAkui').textContent=filtered.filter(m=>statusClass(m.statusAkuisisi)==='TERAKUISISI').length;
+  document.getElementById('stNone').textContent=filtered.filter(m=>statusClass(m.statusAkuisisi)==='NONE').length;
+
+  const list=document.getElementById('merchantList');
+  if(!filtered.length){list.innerHTML='<div class="list-empty">Tidak ada merchant yang cocok.</div>';}
+  else{
+    list.innerHTML=filtered.map(m=>{
+      const cls=statusClass(m.statusAkuisisi);
+      const rank=m.no?'<span class="merchant-rank">'+esc(m.no)+'</span>':'';
+      return '<div class="merchant-card is-'+cls.toLowerCase()+'" onclick="focusMerchant('+m._id+')">'+
+        '<div class="merchant-title">'+rank+esc(m.nama)+'</div>'+
+        (m.rating?'<div class="merchant-rating">⭐ '+m.rating+' ('+fmtNum(m.jumlahRating)+' ulasan)</div>':'')+
+        '<div class="merchant-address">'+esc(m.alamat)+'</div>'+
+        '<div class="badge-container">'+
+          '<span class="badge badge-area">'+esc(m.area||'')+'</span>'+
+          '<span class="badge badge-lob">'+esc(m.lob||'Lainnya')+'</span>'+
+          '<span class="badge badge-status st-'+cls+'">'+esc((m.statusAkuisisi||'NONE').toUpperCase()==='NONE'?'NONE':m.statusAkuisisi)+'</span>'+
+        '</div></div>';
+    }).join('');
+  }
+  markerLayer.clearLayers();markersById={};
+  const pts=[];
+  filtered.forEach(m=>{
+    if(typeof m.lat!=='number'||typeof m.lng!=='number')return;
+    const mk=L.marker([m.lat,m.lng],{icon:pinIcon(statusColor(m.statusAkuisisi))});
+    mk.bindPopup(popupHtml(m));mk.addTo(markerLayer);markersById[m._id]=mk;pts.push([m.lat,m.lng]);
+  });
+  if(fit&&pts.length){try{map.fitBounds(pts,{padding:[40,40],maxZoom:14});}catch(e){}}
+}
+function popupHtml(m){
+  const maps=m.maps?'<a href="'+esc(m.maps)+'" target="_blank" style="display:block;margin:6px 0;font-weight:700;">📍 Buka di Google Maps</a>':'';
+  return '<div style="min-width:200px;"><b>'+esc(m.nama)+'</b><br>'+
+    '<span style="color:'+statusColor(m.statusAkuisisi)+';font-weight:bold;">'+esc(m.statusAkuisisi||'NONE')+'</span>'+
+    '<br><small>'+esc(m.area||'')+(m.kodeCabang?' · Cabang '+esc(m.kodeCabang):'')+'</small>'+
+    maps+
+    '<button class="btn btn-submit" style="width:100%;padding:6px;margin-top:6px;" onclick="openModal('+m._id+')">Update Progres</button></div>';
+}
+function focusMerchant(id){const m=MERCHANTS.find(x=>x._id===id);if(!m)return;map.setView([m.lat,m.lng],16);const mk=markersById[id];if(mk)mk.openPopup();}
+function openModal(id){
+  const m=MERCHANTS.find(x=>x._id===id);if(!m)return;
+  document.getElementById('inputMerchantName').value=m.nama;
+  document.getElementById('inputMerchantName').dataset.id=id;
+  const sel=document.getElementById('inputStatus');
+  sel.value=[...sel.options].some(o=>o.value===m.statusAkuisisi)?m.statusAkuisisi:(String(m.statusAkuisisi||'').toUpperCase()==='TERAKUISISI'?'TERAKUISISI':'DEAL (ON PROGRESS COLLECT DOKUMEN)');
+  document.getElementById('inputCatatan').value='';
+  // dropdown cabang sesuai area merchant
+  const mc=document.getElementById('inputKodeCabang');
+  mc.innerHTML='<option value="">- Pilih Cabang -</option>';
+  (CABANG_BY_AREA[m.area]||[]).forEach(c=>{const o=document.createElement('option');o.value=c.k;o.textContent=c.k+' - '+c.n;mc.appendChild(o);});
+  mc.value=m.kodeCabang||'';
+  document.getElementById('laporanModal').style.display='flex';
+}
+function closeModal(){document.getElementById('laporanModal').style.display='none';}
+function toast(msg,type){const t=document.getElementById('toast');t.textContent=msg;t.className='show '+(type||'');setTimeout(()=>{t.className=(type||'');},3400);}
+
+async function submitData(){
+  const id=parseInt(document.getElementById('inputMerchantName').dataset.id,10);
+  const m=MERCHANTS.find(x=>x._id===id);
+  const payload={action:'update',nama:document.getElementById('inputMerchantName').value,area:m?m.area:'',
+    status:document.getElementById('inputStatus').value,catatan:document.getElementById('inputCatatan').value.trim(),
+    sales:document.getElementById('inputSales').value.trim(),nip:document.getElementById('inputNIP').value.trim(),
+    kodeCabang:document.getElementById('inputKodeCabang').value};
+  const btn=document.getElementById('btnSubmit');
+  if(!WEB_APP_URL){toast('Backend belum dikonfigurasi (WEB_APP_URL kosong).','err');return;}
+  btn.disabled=true;btn.textContent='Menyimpan...';
+  try{
+    const res=await fetch(WEB_APP_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+    const out=await res.json();
+    if(out.status==='success'){
+      if(m){m.statusAkuisisi=payload.status;m.catatanID=payload.catatan;m.catatanEN=out.catatanEN||'';m.pelapor=payload.sales;m.nip=payload.nip;if(payload.kodeCabang)m.kodeCabang=payload.kodeCabang;}
+      render(false);closeModal();
+      toast('Tersimpan ke Google Sheets ✓'+(out.catatanEN?' (EN: '+out.catatanEN+')':''),'ok');
+    }else{throw new Error(out.message||'Gagal');}
+  }catch(e){console.error(e);toast('Gagal menyimpan: '+e.message,'err');}
+  finally{btn.disabled=false;btn.textContent='Simpan Data';}
+}
+
+document.getElementById('searchBox').addEventListener('input',()=>render(false));
+document.getElementById('filterArea').addEventListener('change',()=>render(true));
+document.getElementById('filterStatus').addEventListener('change',()=>render(false));
+
+initMap();
+loadData();
+</script>
+</body>
+</html>
