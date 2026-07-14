@@ -162,6 +162,21 @@ function statusColor(st){return STATUS_COLOR[statusClass(st)]||'#8b8f9a';}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmtNum(n){return (Number(n)||0).toLocaleString('id-ID');}
 
+function parseLatLngFromLink(link){
+  const m=/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(String(link||''));
+  if(!m)return null;
+  const la=parseFloat(m[1]),lo=parseFloat(m[2]);
+  if(isFinite(la)&&isFinite(lo)&&la>=-90&&la<=90&&lo>=-180&&lo<=180)return[la,lo];
+  return null;
+}
+function resolveCoords(m){
+  // Link Google Maps = sumber paling andal (koordinat asli lengkap desimalnya)
+  const fromLink=parseLatLngFromLink(m.maps);
+  if(fromLink)return fromLink;
+  const la=Number(m.lat),lo=Number(m.lng);
+  if(isFinite(la)&&isFinite(lo)&&la>=-90&&la<=90&&lo>=-180&&lo<=180&&!(Math.abs(la)<0.01&&Math.abs(lo)<0.01))return[la,lo];
+  return null;
+}
 async function loadData(){
   try{
     if(!WEB_APP_URL){
@@ -173,7 +188,7 @@ async function loadData(){
     const json=await res.json();
     if(json.status&&json.status!=='success')throw new Error(json.message||'Gagal');
     MERCHANTS=json.data||[];
-    MERCHANTS.forEach((m,i)=>m._id=i);
+    MERCHANTS.forEach((m,i)=>{m._id=i;const c=resolveCoords(m);m._lat=c?c[0]:null;m._lng=c?c[1]:null;});
     buildAreaFilter();
     render(true);
     document.getElementById('mapLoader').style.display='none';
@@ -222,16 +237,14 @@ function render(fit){
   markerLayer.clearLayers();markersById={};
   const pts=[]; let invalid=0;
   filtered.forEach(m=>{
-    const lat=Number(m.lat), lng=Number(m.lng);
-    // buang koordinat kosong / di luar rentang / '0,0' (null island)
-    if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180||(Math.abs(lat)<0.01&&Math.abs(lng)<0.01)){invalid++;return;}
-    const mk=L.marker([lat,lng],{icon:pinIcon(statusColor(m.statusAkuisisi))});
-    mk.bindPopup(popupHtml(m));mk.addTo(markerLayer);markersById[m._id]=mk;pts.push([lat,lng]);
+    if(m._lat==null||m._lng==null){invalid++;return;}
+    const mk=L.marker([m._lat,m._lng],{icon:pinIcon(statusColor(m.statusAkuisisi))});
+    mk.bindPopup(popupHtml(m));mk.addTo(markerLayer);markersById[m._id]=mk;pts.push([m._lat,m._lng]);
   });
   if(fit){
     if(pts.length){try{map.fitBounds(pts,{padding:[40,40],maxZoom:14});}catch(e){}}
     else{map.setView([-2.5,120.5],5);}
-    if(filtered.length && !pts.length){toast('Data tampil, tapi tidak ada koordinat valid. Cek kolom Latitude/Longitude (mungkin kosong atau tertukar).','err');}
+    if(filtered.length && !pts.length){toast('Tidak ada koordinat valid. Pastikan kolom Link Google Maps (atau Latitude/Longitude) terisi.','err');}
     else if(invalid){toast(invalid+' merchant tidak punya koordinat valid dan tidak muncul di peta.','err');}
   }
 }
@@ -243,7 +256,7 @@ function popupHtml(m){
     maps+
     '<button class="btn btn-submit" style="width:100%;padding:6px;margin-top:6px;" onclick="openModal('+m._id+')">Update Progres</button></div>';
 }
-function focusMerchant(id){const m=MERCHANTS.find(x=>x._id===id);if(!m)return;const lat=Number(m.lat),lng=Number(m.lng);if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90){toast('Merchant ini belum punya koordinat valid.','err');return;}map.setView([lat,lng],16);const mk=markersById[id];if(mk)mk.openPopup();}
+function focusMerchant(id){const m=MERCHANTS.find(x=>x._id===id);if(!m)return;if(m._lat==null||m._lng==null){toast('Merchant ini belum punya koordinat valid.','err');return;}map.setView([m._lat,m._lng],16);const mk=markersById[id];if(mk)mk.openPopup();}
 function openModal(id){
   const m=MERCHANTS.find(x=>x._id===id);if(!m)return;
   document.getElementById('inputMerchantName').value=m.nama;
