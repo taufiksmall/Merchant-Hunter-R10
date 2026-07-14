@@ -220,13 +220,20 @@ function render(fit){
     }).join('');
   }
   markerLayer.clearLayers();markersById={};
-  const pts=[];
+  const pts=[]; let invalid=0;
   filtered.forEach(m=>{
-    if(typeof m.lat!=='number'||typeof m.lng!=='number')return;
-    const mk=L.marker([m.lat,m.lng],{icon:pinIcon(statusColor(m.statusAkuisisi))});
-    mk.bindPopup(popupHtml(m));mk.addTo(markerLayer);markersById[m._id]=mk;pts.push([m.lat,m.lng]);
+    const lat=Number(m.lat), lng=Number(m.lng);
+    // buang koordinat kosong / di luar rentang / '0,0' (null island)
+    if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180||(Math.abs(lat)<0.01&&Math.abs(lng)<0.01)){invalid++;return;}
+    const mk=L.marker([lat,lng],{icon:pinIcon(statusColor(m.statusAkuisisi))});
+    mk.bindPopup(popupHtml(m));mk.addTo(markerLayer);markersById[m._id]=mk;pts.push([lat,lng]);
   });
-  if(fit&&pts.length){try{map.fitBounds(pts,{padding:[40,40],maxZoom:14});}catch(e){}}
+  if(fit){
+    if(pts.length){try{map.fitBounds(pts,{padding:[40,40],maxZoom:14});}catch(e){}}
+    else{map.setView([-2.5,120.5],5);}
+    if(filtered.length && !pts.length){toast('Data tampil, tapi tidak ada koordinat valid. Cek kolom Latitude/Longitude (mungkin kosong atau tertukar).','err');}
+    else if(invalid){toast(invalid+' merchant tidak punya koordinat valid dan tidak muncul di peta.','err');}
+  }
 }
 function popupHtml(m){
   const maps=m.maps?'<a href="'+esc(m.maps)+'" target="_blank" style="display:block;margin:6px 0;font-weight:700;">📍 Buka di Google Maps</a>':'';
@@ -236,7 +243,7 @@ function popupHtml(m){
     maps+
     '<button class="btn btn-submit" style="width:100%;padding:6px;margin-top:6px;" onclick="openModal('+m._id+')">Update Progres</button></div>';
 }
-function focusMerchant(id){const m=MERCHANTS.find(x=>x._id===id);if(!m)return;map.setView([m.lat,m.lng],16);const mk=markersById[id];if(mk)mk.openPopup();}
+function focusMerchant(id){const m=MERCHANTS.find(x=>x._id===id);if(!m)return;const lat=Number(m.lat),lng=Number(m.lng);if(!isFinite(lat)||!isFinite(lng)||lat<-90||lat>90){toast('Merchant ini belum punya koordinat valid.','err');return;}map.setView([lat,lng],16);const mk=markersById[id];if(mk)mk.openPopup();}
 function openModal(id){
   const m=MERCHANTS.find(x=>x._id===id);if(!m)return;
   document.getElementById('inputMerchantName').value=m.nama;
